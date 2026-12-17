@@ -437,10 +437,24 @@ st.markdown(f"""
 }}
 .stApp {{ background: radial-gradient(1200px 500px at 85% -10%, #e7efee 0%, transparent 60%), var(--crema); }}
 html, body, .stApp, .stMarkdown, button, input, label {{ font-family:'Inter', system-ui, sans-serif; }}
-h1, h2, h3, .titulo-serif {{ font-family:'Fraunces', Georgia, serif !important; color:var(--tinta); letter-spacing:-.01em; }}
+h1, h2, h3, h4, .titulo-serif {{ font-family:'Fraunces', Georgia, serif !important; color:var(--tinta) !important; letter-spacing:-.01em; }}
 header[data-testid="stHeader"] {{ background:transparent; }}
 #MainMenu, footer {{ visibility:hidden; }}
-.block-container {{ padding-top:1.4rem; padding-bottom:2rem; max-width:1500px; }}
+.block-container {{ padding-top:3.4rem; padding-bottom:2rem; max-width:1500px; }}
+
+/* Contraste fijo: se ve igual aunque el navegador esté en modo oscuro */
+.stApp, .stApp [data-testid="stMarkdownContainer"], .stApp [data-testid="stWidgetLabel"],
+.stApp [data-testid="stWidgetLabel"] p, .stApp label, .stApp label p, .stApp [data-baseweb="tab"] p,
+.stApp [data-testid="stExpander"] summary, .stApp [data-testid="stExpander"] summary p {{ color:var(--tinta); }}
+.stApp [data-testid="stCaptionContainer"], .stApp [data-testid="stCaptionContainer"] p {{ color:#5b6b70 !important; }}
+.stApp [data-baseweb="input"], .stApp [data-baseweb="base-input"], .stApp input {{
+  background:#fff !important; color:var(--tinta) !important; border-color:#cfd8d6 !important; }}
+.stApp input::placeholder {{ color:#8a979a !important; }}
+.stApp [data-testid="stExpander"] details {{ background:#fff; border:1px solid var(--linea); border-radius:12px; }}
+.stApp [data-testid="stExpander"] summary {{ background:#fff; border-radius:12px; }}
+.stApp button[kind="secondary"] {{ background:#fff; color:var(--tinta); border:1px solid #cfd8d6; }}
+.stApp button[kind="secondary"]:hover {{ border-color:var(--teal2); color:var(--teal2); }}
+.stApp [data-testid="stAlert"] {{ background:#eaf3f2; color:var(--tinta); }}
 
 /* Portada */
 .portada {{
@@ -453,21 +467,21 @@ header[data-testid="stHeader"] {{ background:transparent; }}
 }}
 .portada .eyebrow {{ color:#f3c98f; font-weight:600; font-size:.78rem; letter-spacing:.16em; text-transform:uppercase; }}
 .portada h1 {{ color:#fff !important; font-size:clamp(1.9rem, 3.2vw, 3rem); line-height:1.08; margin:.35rem 0 .5rem; padding:0; max-width:780px; }}
-.portada p {{ color:rgba(255,255,255,.86); font-size:1.02rem; max-width:640px; margin:0 0 1.1rem; }}
+.portada p {{ color:rgba(255,255,255,.88) !important; font-size:1.02rem; max-width:640px; margin:0 0 1.1rem; }}
 .chips {{ display:flex; flex-wrap:wrap; gap:.5rem; }}
-.chip {{ background:rgba(255,255,255,.13); border:1px solid rgba(255,255,255,.28); color:#fff; backdrop-filter:blur(6px);
+.chip {{ background:rgba(255,255,255,.13); border:1px solid rgba(255,255,255,.28); color:#fff !important; backdrop-filter:blur(6px);
          padding:.32rem .8rem; border-radius:999px; font-size:.82rem; }}
 .chip b {{ color:#f3c98f; }}
-.credito {{ position:absolute; right:14px; bottom:10px; color:rgba(255,255,255,.55); font-size:.68rem; }}
+.credito {{ position:absolute; right:14px; bottom:10px; color:rgba(255,255,255,.6) !important; font-size:.68rem; }}
 
 /* Tarjetas de indicadores */
 .kpis {{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:.9rem; margin:.2rem 0 1rem; }}
 .kpi {{ background:#fff; border:1px solid var(--linea); border-radius:16px; padding:1rem 1.15rem;
         box-shadow:0 6px 18px -14px rgba(15,40,50,.45); }}
-.kpi .n {{ font-family:'Fraunces', Georgia, serif; font-size:2.05rem; color:var(--teal); line-height:1; }}
-.kpi .t {{ color:#5b6b70; font-size:.82rem; margin-top:.35rem; }}
+.kpi .n {{ font-family:'Fraunces', Georgia, serif; font-size:2.05rem; color:var(--teal) !important; line-height:1; }}
+.kpi .t {{ color:#5b6b70 !important; font-size:.82rem; margin-top:.35rem; }}
 .kpi.acento {{ background:linear-gradient(135deg,var(--teal) 0%, var(--teal2) 100%); border:none; }}
-.kpi.acento .n, .kpi.acento .t {{ color:#fff; }}
+.kpi.acento .n, .kpi.acento .t, .kpi.acento span {{ color:#fff !important; }}
 @media (max-width: 900px) {{ .kpis {{ grid-template-columns:repeat(2, minmax(0,1fr)); }} }}
 
 /* Pestañas principales */
@@ -480,7 +494,9 @@ iframe[title="streamlit_folium.st_folium"], .stCustomComponentV1 {{
   border-radius:18px; box-shadow:0 14px 34px -20px rgba(15,40,50,.6); border:1px solid var(--linea); }}
 
 /* Barra lateral */
-[data-testid="stSidebar"] {{ background:linear-gradient(180deg,#eef3f1 0%, #f7f6f2 100%); border-right:1px solid var(--linea); }}
+[data-testid="stSidebar"] {{ background:linear-gradient(180deg,#e6eeec 0%, #f1efe9 100%); border-right:1px solid #d6dcd9; }}
+[data-testid="stSidebar"] h3 {{ font-size:1.05rem; margin-top:.6rem; padding-bottom:.35rem; border-bottom:2px solid var(--ambar); display:inline-block; }}
+[data-testid="stSidebar"] [data-testid="stTabs"] {{ background:#fff; border:1px solid var(--linea); border-radius:14px; padding:.3rem .7rem .8rem; margin-top:.6rem; }}
 [data-testid="stSidebar"] .stCheckbox {{ margin-bottom:-0.6rem; }}
 .marca {{ display:flex; gap:.7rem; align-items:center; margin:.2rem 0 1rem; }}
 .marca .logo {{ width:42px; height:42px; border-radius:12px; display:grid; place-items:center; font-size:1.35rem;
@@ -492,8 +508,10 @@ iframe[title="streamlit_folium.st_folium"], .stCustomComponentV1 {{
 .tarjeta {{ background:#fff; border:1px solid var(--linea); border-radius:16px; padding:1.3rem 1.5rem; height:100%;
             box-shadow:0 6px 18px -14px rgba(15,40,50,.45); }}
 .tarjeta h3 {{ margin-top:0; font-size:1.25rem; }}
-.tarjeta p, .tarjeta li {{ color:#33464c; line-height:1.6; font-size:.95rem; }}
+.tarjeta p, .tarjeta li {{ color:#33464c !important; line-height:1.6; font-size:.95rem; }}
 .nivel {{ display:inline-block; padding:.1rem .55rem; border-radius:999px; font-size:.78rem; font-weight:600; color:#fff; }}
+.stApp [data-testid="stVegaLiteChart"], .stApp [data-testid="stArrowVegaLiteChart"] {{
+  border:1px solid var(--linea); border-radius:16px; overflow:hidden; box-shadow:0 6px 18px -14px rgba(15,40,50,.45); }}
 .pie {{ margin-top:2rem; padding-top:1rem; border-top:1px solid var(--linea); color:#6b7a7e; font-size:.78rem; line-height:1.55; }}
 </style>
 """, unsafe_allow_html=True)
@@ -536,7 +554,7 @@ with st.sidebar:
                "y en Objetos a la vez. Todo parte marcado.")
     buscar = st.text_input("🔍 Buscar proyecto o titular", placeholder="Ej.: Arauco, Camelias, Lanco")
     solo_vm = st.toggle("Solo Valdivia y Mariquina", value=True)
-    base_elegida = st.radio("Mapa base", ["Claro (CARTO)", "Satélite (Esri)", "OpenStreetMap",
+    base_elegida = st.radio("Mapa base", ["Claro (Esri)", "Satélite (Esri)", "Topográfico (Esri)", "OpenStreetMap",
                                           "OpenStreetMap (alternativo)"],
                             help="Si OpenStreetMap se ve vacío, prueba el alternativo (mismo mapa, otro servidor).")
     agrupar = st.toggle("Agrupar pines cercanos", value=True,
@@ -668,9 +686,13 @@ mapa.get_root().header.add_child(folium.CssLink(FA_CSS))
 
 # Capa base: se elige en la barra lateral (así la selección se conserva al usar cualquier filtro)
 BASES = {
-    "Claro (CARTO)": dict(
-        tiles="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-        attr="&copy; OpenStreetMap &copy; CARTO", max_zoom=20, subdomains="abcd",
+    "Claro (Esri)": dict(
+        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+        attr="Esri, HERE, Garmin, &copy; OpenStreetMap", max_zoom=16,
+    ),
+    "Topográfico (Esri)": dict(
+        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+        attr="Esri, HERE, Garmin, &copy; OpenStreetMap", max_zoom=19,
     ),
     "OpenStreetMap": dict(
         tiles="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -756,6 +778,47 @@ for e in ESTACIONES:
                 f'<br>UTM 18S: {e["E"]} E, {e["N"]} N<br>Lat/Lon: {e["lat"]:.5f}, {e["lon"]:.5f}', max_width=300),
         ).add_to(mapa)
 
+# Nombres de lugares encima de los polígonos (solo para el mapa claro, que no los trae)
+if base_elegida == "Claro (Esri)":
+    folium.TileLayer(
+        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+        attr="Esri", name="Nombres", overlay=True, control=False, max_zoom=16,
+    ).add_to(mapa)
+
+# Leyenda dentro del mapa (solo las capas visibles)
+def _fila(muestra: str, texto: str) -> str:
+    return f'<div style="display:flex;align-items:center;gap:8px;margin:3px 0;">{muestra}<span>{texto}</span></div>'
+
+def _caja(color, borde=None, opac=.55, punteada=False):
+    estilo = "dashed" if punteada else "solid"
+    return (f'<span style="width:16px;height:12px;border-radius:3px;background:{color};opacity:{opac};'
+            f'outline:2px {estilo} {borde or color};outline-offset:-2px;display:inline-block;"></span>')
+
+filas = []
+if ver_santuario and gj_santuario is not None:
+    filas.append(_fila(_caja(COLOR_SANTUARIO, "#3C9BD6", .9), "Santuario Río Cruces"))
+if ver_influencia:
+    filas.append(_fila(_caja(COLOR_INFLUENCIA, opac=.45), "Área de influencia CONAF 2019"))
+if ver_valdivia:
+    filas.append(_fila(_caja("#E67E22", opac=.25, punteada=True), "Comuna de Valdivia"))
+if ver_mariquina:
+    filas.append(_fila(_caja("#16A085", opac=.25, punteada=True), "Comuna de Mariquina"))
+if estaciones_marcadas:
+    filas.append(_fila('<span style="width:13px;height:13px;border-radius:50%;background:#2E86C1;border:2px solid #fff;'
+                       'box-shadow:0 0 0 1px #777;display:inline-block;"></span>', "Punto de monitoreo de agua"))
+if ver_nsca:
+    filas.append(_fila(f'<span style="border:2px solid {COLOR_NSCA};color:{COLOR_NSCA};border-radius:3px;font:700 9px Arial;'
+                       f'padding:0 3px;">RCR4</span>', "Límite de tramo, Norma Secundaria"))
+if zonas_marcadas:
+    filas.append(_fila(_caja(PALETA_ZONAS[0], opac=.6), "Zonificación del Plan de Manejo"))
+filas.append(_fila('<span style="width:14px;height:14px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);'
+                   'background:#A04000;display:inline-block;"></span>', "Proyecto SEIA (color por tipo)"))
+leyenda_html = ('<div style="position:absolute;left:12px;bottom:28px;z-index:9999;background:rgba(255,255,255,.95);'
+                'border:1px solid #d9d5cc;border-radius:12px;padding:10px 12px;font:12px Inter,Arial,sans-serif;'
+                'color:#16313a;box-shadow:0 6px 18px -8px rgba(0,0,0,.35);max-width:250px;">'
+                '<div style="font-weight:700;margin-bottom:4px;">Leyenda</div>' + "".join(filas) + '</div>')
+mapa.get_root().html.add_child(folium.Element(leyenda_html))
+
 # Pines
 contenedor = MarkerCluster(name="Proyectos", options={"disableClusteringAtZoom": 14,
                                                        "spiderfyOnMaxZoom": True}) if agrupar \
@@ -798,9 +861,11 @@ with pest_proy:
                 y=alt.Y("etiqueta:N", sort="-x", title=None, axis=alt.Axis(labelLimit=260)),
                 color=alt.Color("color:N", scale=None, legend=None),
                 tooltip=[alt.Tooltip("etiqueta:N", title="Tipo"), alt.Tooltip("n:Q", title="Expedientes")],
-            ).properties(height=max(220, 30 * len(conteo))).configure_view(stroke=None) \
-             .configure_axis(labelFont="Inter", titleFont="Inter", labelFontSize=12)
-            st.altair_chart(graf, width="stretch")
+            ).properties(height=max(220, 30 * len(conteo))).configure(background="#ffffff", padding=12) \
+             .configure_view(stroke=None) \
+             .configure_axis(labelFont="Inter", titleFont="Inter", labelFontSize=12, labelColor="#33464c",
+                             titleColor="#33464c", domainColor="#cfd8d6", tickColor="#cfd8d6")
+            st.altair_chart(graf, width="stretch", theme=None)
     with c2:
         st.markdown("#### Estado de tramitación")
         est = filtrado["estado"].value_counts().reindex(ESTADOS).dropna().astype(int).reset_index()
@@ -811,8 +876,9 @@ with pest_proy:
                 color=alt.Color("estado:N", scale=alt.Scale(domain=list(COLOR_ESTADO), range=list(COLOR_ESTADO.values())),
                                 legend=alt.Legend(title=None, orient="bottom", columns=1, labelFont="Inter", labelLimit=300)),
                 tooltip=[alt.Tooltip("estado:N", title="Estado"), alt.Tooltip("n:Q", title="Expedientes")],
-            ).properties(height=300).configure_view(stroke=None)
-            st.altair_chart(dona, width="stretch")
+            ).properties(height=320).configure(background="#ffffff", padding=12).configure_view(stroke=None) \
+             .configure_legend(labelColor="#33464c")
+            st.altair_chart(dona, width="stretch", theme=None)
 
     st.markdown("#### Detalle de los expedientes mostrados")
     cols = [c for c in ["nombre", "titular", "comuna", "tipo", "estado", "via", "objetos_txt", "link"] if c in filtrado]

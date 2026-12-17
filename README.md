@@ -17,6 +17,12 @@ Opcionales (en la raíz o en `data/`):
   Puede venir en lon/lat o en UTM 18S/19S: la app detecta el huso sola.
 - `santuario_limite.geojson`: límite del santuario. Si existe, reemplaza al polígono incrustado en `app.py`.
 
+## Carpetas
+- `img/`: fotos de la portada, galería de especies, figura de CONAF y logos (reemplazables con el mismo nombre).
+- `data/`: zonificación del santuario (CONAF 2019), red hídrica por zona y área de influencia.
+- `capas/`: cualquier GeoJSON que se ponga aquí aparece solo en «Capas del mapa» (en lon/lat, UTM 18S/19S o Web Mercator).
+  Hoy trae la cuenca del río Valdivia, la Región de Los Ríos y las subsubcuencas.
+
 ## Capas incrustadas en `app.py`
 - Área de influencia CONAF 2019 (digitalizada de la Fig. 40 del Plan de Manejo, aproximada).
 - Polígono del santuario (digitalizado del mapa CONAF de monitoreo de agua, 2023).

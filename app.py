@@ -88,7 +88,45 @@ AREAS_VIGILANCIA_NSCA = [
 # Zonificación del Plan de Manejo (opcional): GeoJSON con una propiedad "zona" en cada polígono.
 ARCHIVOS_ZONIFICACION = ["zonificacion_santuario.geojson", "zonificacion_plan_manejo.geojson", "zonificacion.geojson"]
 CAMPO_ZONA = "zona"
+COLOR_ZONAS = {  # zonificación CONAF 2019: colores por tipo de zona
+    "preservación": "#1B5E20", "primitiva": "#2E7D32", "recuperación": "#9E9D24", "amortiguación": "#F9A825",
+    "histórico": "#6A1B9A", "público extensivo": "#4FC3F7", "público intensivo": "#0277BD",
+    "administración": "#424242", "uso especial": "#8D6E63",
+}
+ARCHIVO_RED_HIDRICA = "red_hidrica_influencia.geojson"
+COLOR_RED = {"Zona 2": "#0B4F8A", "Zona 3": "#5DA9E9", "Aguas abajo": "#90A4AE"}
 PALETA_ZONAS = ["#1B9E77", "#D95F02", "#7570B3", "#E7298A", "#66A61E", "#E6AB02", "#A6761D", "#666666"]
+
+# ── Imágenes (carpeta img/). Para cambiar una foto, reemplaza el archivo con el mismo nombre. ──────────────
+CREDITO_PORTADA = "Foto: cisnes de cuello negro en el río Cruces (Flickr)"
+ESPECIES = [
+    # archivo, nombre común, nombre científico, etiqueta, texto
+    ("cisne.jpg", "Cisne de cuello negro", "Cygnus melancoryphus", "Objeto de conservación",
+     "Especie emblemática del santuario. Se alimenta sobre todo de luchecillo."),
+    ("huillin.jpg", "Huillín", "Lontra provocax", "Objeto de conservación",
+     "Nutria de río nativa, en peligro de extinción. El Plan de Manejo monitorea su presencia."),
+    ("luchecillo.jpg", "Luchecillo", "Egeria densa", "Fondos someros",
+     "Planta acuática sumergida, base de la dieta del cisne. Su colapso en 2004 coincidió con la crisis de los cisnes."),
+    ("totora.jpg", "Totora", "Schoenoplectus californicus", "Fondos someros y totorales",
+     "Forma los totorales de borde, refugio y sitio de nidificación de aves."),
+    ("garza.jpg", "Garza cuca", "Ardea cocoi", "Fauna del humedal",
+     "La garza más grande de Chile. Caza en los bordes someros del río."),
+]
+CREDITOS_IMAGENES = [
+    ("Portada (cisnes en el río)", "Flickr, foto 54706053540", "https://www.flickr.com/photo.gne?id=54706053540"),
+    ("Cisne de cuello negro (galería)", "Wikimedia Commons, archivo Cygnus_melancoryphus.jpg", "https://commons.wikimedia.org"),
+    ("Aviso de influenza aviar", "SAG y Sernapesca, Gobierno de Chile (afiche de difusión)", "https://www.sag.gob.cl"),
+    ("Vista aérea del santuario", "CONAF (video institucional)", ""),
+    ("Garza sobre troncos del bosque hundido", "Por confirmar", ""),
+    ("Huillín", "Por confirmar (imagen de búsqueda web)", ""),
+    ("Garza cuca, totora y luchecillo", "Wikimedia Commons (archivos con el nombre de cada especie)",
+     "https://commons.wikimedia.org"),
+    ("Área de influencia (Fig. 40)", "CONAF (2019). Plan de Manejo MN y SN Río Cruces y Chorocamayo", ""),
+]
+
+# Capas propias: cualquier GeoJSON dentro de la carpeta capas/ aparece solo en «Capas del mapa»
+CARPETAS_CAPAS = ["capas", "data/capas"]
+PALETA_CAPAS = ["#1565C0", "#6A1B9A", "#D35400", "#00897B", "#5D4037", "#C2185B"]
 
 # Solo Valdivia y Mariquina (se puede apagar desde la barra lateral)
 COMUNAS_PERMITIDAS = ["Valdivia", "Mariquina"]
@@ -222,37 +260,56 @@ def geojson_santuario():
     return a_lonlat(gj)
 
 
+def _primera_coord(gj):
+    """Primer par de coordenadas de la geometría (ignora los atributos)."""
+    feats = gj.get("features") if gj.get("type") == "FeatureCollection" else [gj]
+    for f in feats or []:
+        c = ((f or {}).get("geometry") or {}).get("coordinates")
+        while isinstance(c, list) and c and isinstance(c[0], list):
+            c = c[0]
+        if isinstance(c, list) and len(c) >= 2:
+            return float(c[0]), float(c[1])
+    return None
+
+
 def a_lonlat(gj):
-    """Si el GeoJSON viene en metros (UTM), lo pasa a lon/lat. Prueba 18S y 19S y se queda con el huso
-    cuyo resultado cae en la zona de Valdivia (Valdivia está en el huso 18S)."""
-    if gj is None:
-        return None
-    muestra = json.dumps(gj)[:4000]
-    crs = (gj.get("crs", {}).get("properties", {}).get("name", "") if isinstance(gj, dict) else "")
-    primera = re.findall(r"-?\d+\.?\d*", re.sub(r'"crs".*?\}\}', "", muestra, flags=re.S))
-    en_metros = any(abs(float(n)) > 360 for n in primera[:40] if "." in n or len(n) > 3)
-    if en_metros:
-        from pyproj import Transformer
-        orden = ["EPSG:32719", "EPSG:32718"] if "32719" in crs else ["EPSG:32718", "EPSG:32719"]
-        x0, y0 = [float(v) for v in primera[:2]]
-        t = None
-        for epsg in orden:  # elige el huso cuyo resultado cae en la zona de Valdivia
-            cand = Transformer.from_crs(epsg, "EPSG:4326", always_xy=True)
-            lon_, lat_ = cand.transform(x0, y0)
-            if -75 < lon_ < -71 and -42 < lat_ < -38:
-                t = cand
-                break
-        t = t or Transformer.from_crs(orden[0], "EPSG:4326", always_xy=True)
-        features = gj.get("features", [gj] if gj.get("type") == "Feature" else [])
-        for f in features:
+    """Si el GeoJSON viene en metros (UTM 18S/19S o Web Mercator), lo pasa a lon/lat. Se decide mirando la primera
+    coordenada real (no los atributos) y se elige el sistema cuyo resultado cae en la zona de Valdivia."""
+    if gj is None or not isinstance(gj, dict):
+        return gj
+    p = _primera_coord(gj)
+    if p is None or (abs(p[0]) <= 180 and abs(p[1]) <= 90):
+        return gj
+    from pyproj import Transformer
+    crs = (gj.get("crs") or {}).get("properties", {}).get("name", "")
+    orden = ["EPSG:32719", "EPSG:32718", "EPSG:3857"] if "32719" in crs else ["EPSG:32718", "EPSG:32719", "EPSG:3857"]
+    t = None
+    for epsg in orden:
+        cand = Transformer.from_crs(epsg, "EPSG:4326", always_xy=True)
+        lon_, lat_ = cand.transform(*p)
+        if -76 < lon_ < -70 and -42 < lat_ < -37:
+            t = cand
+            break
+    if t is None:
+        return gj
+    feats = gj.get("features") if gj.get("type") == "FeatureCollection" else [gj]
+    for f in feats:
+        if f and f.get("geometry"):
             f["geometry"]["coordinates"] = _reproyectar(f["geometry"]["coordinates"], t)
-        gj.pop("crs", None)
+    gj.pop("crs", None)
     return gj
 
 
 def geojson_zonificacion():
     """Zonificación del Plan de Manejo. Devuelve (geojson, lista de zonas) o (None, [])."""
-    gj = a_lonlat(primer_geojson(ARCHIVOS_ZONIFICACION))
+    gj = primer_geojson(ARCHIVOS_ZONIFICACION)
+    if gj is None:
+        for ruta in rutas_capas_propias():
+            if "zonif" in ruta.stem.lower():
+                with open(ruta, encoding="utf-8") as f:
+                    gj = json.load(f)
+                break
+    gj = a_lonlat(gj)
     if gj is None:
         return None, []
     zonas = []
@@ -286,6 +343,49 @@ def puntos_nsca() -> pd.DataFrame:
         lon, lat = t.transform(p["este"], p["norte"])
         filas.append({**p, "lat": lat, "lon": lon, "codigos": " / ".join(sorted(set(p["codigos"])))})
     return pd.DataFrame(filas)
+
+
+@st.cache_data
+def img_uri(nombre: str) -> str:
+    """Imagen de img/ como data URI (vacío si no existe)."""
+    import base64
+    for carpeta in (BASE / "img", BASE / "data" / "img", BASE):
+        ruta = carpeta / nombre
+        if ruta.exists():
+            mime = "jpeg" if ruta.suffix.lower() in (".jpg", ".jpeg") else ruta.suffix[1:].lower()
+            return f"data:image/{mime};base64,{base64.b64encode(ruta.read_bytes()).decode()}"
+    return ""
+
+
+def rutas_capas_propias() -> list:
+    rutas = []
+    for c in CARPETAS_CAPAS:
+        carpeta = BASE / c
+        if carpeta.exists():
+            rutas += sorted(p for p in carpeta.iterdir() if p.suffix.lower() in (".geojson", ".json"))
+    return rutas
+
+
+def nombre_bonito(ruta) -> str:
+    t = re.sub(r"[_\-]+", " ", Path(ruta).stem).strip()
+    for sin, con in (("Region", "Región"), (" rio ", " río "), ("Rios", "Ríos"), ("hidrica", "hídrica")):
+        t = t.replace(sin, con)
+    return t[:1].upper() + t[1:]
+
+
+@st.cache_data(show_spinner="Cargando capa…")
+def cargar_capa_propia(ruta: str):
+    with open(ruta, encoding="utf-8") as f:
+        gj = a_lonlat(json.load(f))
+    feats = gj.get("features", [gj]) if isinstance(gj, dict) else []
+    tipo = ""
+    for f in feats:
+        g = (f or {}).get("geometry") or {}
+        if g.get("type"):
+            tipo = g["type"]
+            break
+    campos = [k for k, v in ((feats[0] or {}).get("properties") or {}).items() if isinstance(v, str)][:2] if feats else []
+    return gj, tipo, campos
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -417,8 +517,8 @@ def punto_estado_html(estado: str) -> str:
 def imagen_fondo_css() -> str:
     """Imagen de la portada en base64 (fondo.jpg en la raíz, en data/ o en assets/). Si no está, degradado."""
     import base64
-    for nombre in ("fondo.jpg", "fondo.jpeg", "fondo.png", "fondo.webp"):
-        for carpeta in (BASE, BASE / "assets", BASE / "data"):
+    for nombre in ("portada.jpg", "fondo.jpg", "fondo.jpeg", "fondo.png", "fondo.webp"):
+        for carpeta in (BASE / "img", BASE, BASE / "assets", BASE / "data"):
             ruta = carpeta / nombre
             if ruta.exists():
                 mime = "jpeg" if ruta.suffix in (".jpg", ".jpeg") else ruta.suffix[1:]
@@ -461,7 +561,7 @@ header[data-testid="stHeader"] {{ background:transparent; }}
   position:relative; border-radius:22px; overflow:hidden; min-height:330px; margin-bottom:1.2rem;
   background-image:linear-gradient(90deg, rgba(10,30,40,.88) 0%, rgba(10,30,40,.55) 45%, rgba(10,30,40,.05) 80%),
                    {imagen_fondo_css()};
-  background-size:cover; background-position:center 62%;
+  background-size:cover; background-position:center 45%;
   box-shadow:0 18px 40px -18px rgba(15,40,50,.55);
   display:flex; align-items:flex-end; padding:2.4rem 2.6rem;
 }}
@@ -512,6 +612,32 @@ iframe[title="streamlit_folium.st_folium"], .stCustomComponentV1 {{
 .nivel {{ display:inline-block; padding:.1rem .55rem; border-radius:999px; font-size:.78rem; font-weight:600; color:#fff; }}
 .stApp [data-testid="stVegaLiteChart"], .stApp [data-testid="stArrowVegaLiteChart"] {{
   border:1px solid var(--linea); border-radius:16px; overflow:hidden; box-shadow:0 6px 18px -14px rgba(15,40,50,.45); }}
+.foto {{ background-size:cover; background-position:center; border-radius:12px; margin-bottom:.4rem; }}
+.pie-foto {{ font-size:.74rem; color:#6b7a7e !important; margin:-.1rem 0 .8rem; }}
+.galeria {{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:1rem; margin-top:.4rem; }}
+@media (max-width: 1000px) {{ .galeria {{ grid-template-columns:repeat(2, minmax(0,1fr)); }} }}
+.especie {{ background:#fff; border:1px solid var(--linea); border-radius:16px; overflow:hidden;
+            box-shadow:0 6px 18px -14px rgba(15,40,50,.45); transition:transform .15s ease; }}
+.especie:hover {{ transform:translateY(-3px); }}
+.especie.destacada {{ grid-column:span 2; }}
+.aviso {{ display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:1.4rem; align-items:center; margin-top:1.2rem;
+          background:#fff; border:1px solid var(--linea); border-left:5px solid var(--ambar); border-radius:16px; padding:1rem 1.3rem;
+          box-shadow:0 6px 18px -14px rgba(15,40,50,.45); }}
+.aviso img {{ width:100%; border-radius:10px; }}
+.aviso h3 {{ margin:.5rem 0 .4rem; font-size:1.2rem; }}
+.aviso p {{ color:#33464c !important; font-size:.92rem; line-height:1.55; }}
+@media (max-width: 1000px) {{ .aviso {{ grid-template-columns:1fr; }} .especie.destacada {{ grid-column:span 2; }} }}
+.especie .foto {{ border-radius:0; margin:0; }}
+.especie .cuerpo {{ padding:.85rem 1rem 1rem; }}
+.especie .comun {{ font-family:'Fraunces', Georgia, serif; font-size:1.15rem; color:var(--tinta) !important; margin-top:.45rem; }}
+.especie .cient {{ font-style:italic; color:#6b7a7e !important; font-size:.85rem; }}
+.especie p {{ color:#33464c !important; font-size:.88rem; line-height:1.5; margin:.45rem 0 0; }}
+.etiq {{ display:inline-block; font-size:.7rem; font-weight:600; padding:.12rem .55rem; border-radius:999px; }}
+.et-oc {{ background:#fdeee0; color:#a1530f !important; }}
+.et-fs {{ background:#e3f1ee; color:#1f6f78 !important; }}
+.et-fa {{ background:#eceff1; color:#4b5b60 !important; }}
+.pie-logos {{ display:flex; align-items:center; gap:1.4rem; flex-wrap:wrap; margin:.4rem 0 .6rem; }}
+.pie-txt {{ color:#4b5b60 !important; font-size:.85rem; line-height:1.5; }}
 .pie {{ margin-top:2rem; padding-top:1rem; border-top:1px solid var(--linea); color:#6b7a7e; font-size:.78rem; line-height:1.55; }}
 </style>
 """, unsafe_allow_html=True)
@@ -541,14 +667,17 @@ st.markdown(f"""
       <span class="chip"><b>{len(ESTACIONES)}</b> puntos de monitoreo de agua</span>
     </div>
   </div>
-  <div class="credito">Ilustración: humedal del Cruces al atardecer</div>
+  <div class="credito">{CREDITO_PORTADA}</div>
 </div>
 """, unsafe_allow_html=True)
 
 # ── Opciones generales ────────────────────────────────────────────────────────
 with st.sidebar:
-    st.markdown('<div class="marca"><div class="logo">🦢</div><div><div class="nom">Visor Río Cruces</div>'
-                '<div class="sub">Curso Territorios en Transición</div></div></div>', unsafe_allow_html=True)
+    _logo = img_uri("logo_uach.png")
+    _logo_html = (f'<img src="{_logo}" style="height:52px;width:auto;">' if _logo else '<div class="logo">🦢</div>')
+    st.markdown(f'<div class="marca">{_logo_html}<div><div class="nom">Visor Río Cruces</div>'
+                '<div class="sub">Escuela de Geografía · UACh<br>Curso Territorios en Transición</div></div></div>',
+                unsafe_allow_html=True)
     st.subheader("Filtros")
     st.caption("Los filtros se **combinan**: un proyecto aparece si cumple lo marcado en Tipos, en Estado "
                "y en Objetos a la vez. Todo parte marcado.")
@@ -566,9 +695,31 @@ with st.sidebar:
         ver_mariquina = st.checkbox("🟩 Comuna de San José de la Mariquina", value=True, key="capa_mariquina")
         ver_nsca = st.checkbox("📏 Áreas de vigilancia Norma Secundaria (límites)", value=True, key="capa_nsca",
                                help="DS 21/2024 MMA, Tabla 1. Son límites de tramo, no estaciones de muestreo.")
+        ver_red = st.checkbox("💧 Red hídrica (zonas del área de influencia)", value=True, key="capa_red",
+                              help="Ríos y esteros: azul oscuro = conexión directa con el santuario (zona 2); "
+                                   "celeste = cuenca aportante (zona 3).")
+        capas_propias = []  # (ruta, nombre, color)
+        rutas_propias = [r for r in rutas_capas_propias() if "zonif" not in r.stem.lower()]
+        if rutas_propias:
+            st.caption("Capas propias (carpeta capas/)")
+        for i, ruta in enumerate(rutas_propias):
+            if st.checkbox(f"🗂️ {nombre_bonito(ruta)}", value="subsub" not in ruta.stem.lower(),
+                           key=f"capa_prop_{ruta.name}"):
+                capas_propias.append((ruta, nombre_bonito(ruta), PALETA_CAPAS[i % len(PALETA_CAPAS)]))
+            if ruta.stat().st_size > 8_000_000:
+                st.caption(f"⚠️ {ruta.name} pesa {ruta.stat().st_size // 1_000_000} MB: simplifícala en QGIS "
+                           "(Vectorial › Geometría › Simplificar) para que el mapa cargue rápido.")
 
 gj_zonas, zonas = geojson_zonificacion()
-color_zona = {z: PALETA_ZONAS[i % len(PALETA_ZONAS)] for i, z in enumerate(zonas)}
+def _color_zona(z: str, i: int) -> str:
+    zl = z.lower()
+    for clave, col in COLOR_ZONAS.items():
+        if clave in zl:
+            return col
+    return PALETA_ZONAS[i % len(PALETA_ZONAS)]
+
+
+color_zona = {z: _color_zona(z, i) for i, z in enumerate(zonas)}
 
 df = df_total.copy()
 
@@ -734,6 +885,27 @@ if influencia and ver_influencia:
         tooltip="Área de influencia (CONAF 2019, aproximada)",
     ).add_to(mapa)
 
+# Red hídrica por zona (ríos y esteros que llegan al santuario)
+gj_red = cargar_geojson(ARCHIVO_RED_HIDRICA)
+
+
+def _color_red(z: str) -> str:
+    for clave, col in COLOR_RED.items():
+        if (z or "").startswith(clave):
+            return col
+    return COLOR_RED["Aguas abajo"]
+
+
+if gj_red is not None and ver_red:
+    folium.GeoJson(
+        gj_red, name="Red hídrica",
+        style_function=lambda f: {"color": _color_red(f["properties"].get("zona")),
+                                  "weight": 3.2 if (f["properties"].get("zona") or "").startswith("Zona 2") else
+                                  (1.8 if f["properties"].get("Dren_Tipo") == "Río" else 1.0),
+                                  "opacity": .9},
+        tooltip=folium.GeoJsonTooltip(fields=["Nombre", "Dren_Tipo", "zona"], aliases=["", "Tipo:", ""], labels=True),
+    ).add_to(mapa)
+
 # Santuario (celeste claro)
 gj_santuario = geojson_santuario()
 if gj_santuario is not None and ver_santuario:
@@ -747,6 +919,28 @@ if gj_santuario is not None and ver_santuario:
 elif gj_santuario is None:
     st.sidebar.warning("Falta el polígono del santuario. Pega tu GeoJSON en `SANTUARIO_GEOJSON_TEXTO` "
                        "(dentro de app.py) o sube `santuario_rio_cruces.geojson`.")
+
+# Capas propias (carpeta capas/)
+for ruta, nombre_c, color_c in capas_propias:
+    try:
+        gj_c, tipo_c, campos_c = cargar_capa_propia(str(ruta))
+    except Exception as e:  # un archivo dañado no debe botar la app
+        st.sidebar.warning(f"No pude leer {ruta.name}: {e}")
+        continue
+    es_linea = "Line" in tipo_c
+    es_punto = "Point" in tipo_c
+    folium.GeoJson(
+        gj_c, name=nombre_c,
+        style_function=lambda _, c=color_c, l=es_linea, n=nombre_c.lower(): (
+            {"color": "#37474F", "weight": 2.2, "opacity": .8, "dashArray": "2 6"} if "region" in n or "región" in n else
+            {"color": "#00695C", "weight": 2.6, "opacity": .85} if "cuenca" in n and "sub" not in n else
+            {"color": "#78909C", "weight": 1.2, "opacity": .9, "dashArray": "4 3"} if "sub" in n else
+            {"color": c, "weight": 1.6, "opacity": .85} if l else
+            {"color": c, "weight": 2, "fillColor": c, "fillOpacity": .08}),
+        marker=folium.CircleMarker(radius=4, color="#fff", weight=1, fill=True, fill_color=color_c, fill_opacity=1)
+        if es_punto else None,
+        tooltip=folium.GeoJsonTooltip(fields=campos_c, labels=False) if campos_c else nombre_c,
+    ).add_to(mapa)
 
 # Zonificación del Plan de Manejo (encima del santuario)
 if gj_zonas is not None and zonas_marcadas:
@@ -803,19 +997,30 @@ if ver_valdivia:
     filas.append(_fila(_caja("#E67E22", opac=.25, punteada=True), "Comuna de Valdivia"))
 if ver_mariquina:
     filas.append(_fila(_caja("#16A085", opac=.25, punteada=True), "Comuna de Mariquina"))
+if gj_red is not None and ver_red:
+    filas.append(_fila(f'<span style="width:18px;height:4px;background:{COLOR_RED["Zona 2"]};display:inline-block;"></span>',
+                       "Cauce con conexión directa (zona 2)"))
+    filas.append(_fila(f'<span style="width:18px;height:2px;background:{COLOR_RED["Zona 3"]};display:inline-block;"></span>',
+                       "Cauce de la cuenca aportante (zona 3)"))
 if estaciones_marcadas:
     filas.append(_fila('<span style="width:13px;height:13px;border-radius:50%;background:#2E86C1;border:2px solid #fff;'
                        'box-shadow:0 0 0 1px #777;display:inline-block;"></span>', "Punto de monitoreo de agua"))
 if ver_nsca:
     filas.append(_fila(f'<span style="border:2px solid {COLOR_NSCA};color:{COLOR_NSCA};border-radius:3px;font:700 9px Arial;'
                        f'padding:0 3px;">RCR4</span>', "Límite de tramo, Norma Secundaria"))
-if zonas_marcadas:
-    filas.append(_fila(_caja(PALETA_ZONAS[0], opac=.6), "Zonificación del Plan de Manejo"))
+for z in zonas_marcadas:
+    filas.append(_fila(_caja(color_zona[z], opac=.7), z))
+for _r, nombre_c, color_c in capas_propias:
+    n = nombre_c.lower()
+    col = "#37474F" if "region" in n or "región" in n else "#00695C" if ("cuenca" in n and "sub" not in n) else \
+          "#78909C" if "sub" in n else color_c
+    filas.append(_fila(f'<span style="width:18px;height:0;border-top:2.5px {"dashed" if ("sub" in n or "regi" in n) else "solid"} {col};'
+                       f'display:inline-block;"></span>', nombre_c))
 filas.append(_fila('<span style="width:14px;height:14px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);'
                    'background:#A04000;display:inline-block;"></span>', "Proyecto SEIA (color por tipo)"))
 leyenda_html = ('<div style="position:absolute;left:12px;bottom:28px;z-index:9999;background:rgba(255,255,255,.95);'
                 'border:1px solid #d9d5cc;border-radius:12px;padding:10px 12px;font:12px Inter,Arial,sans-serif;'
-                'color:#16313a;box-shadow:0 6px 18px -8px rgba(0,0,0,.35);max-width:250px;">'
+                'color:#16313a;box-shadow:0 6px 18px -8px rgba(0,0,0,.35);max-width:270px;max-height:58%;overflow:auto;">'
                 '<div style="font-weight:700;margin-bottom:4px;">Leyenda</div>' + "".join(filas) + '</div>')
 mapa.get_root().html.add_child(folium.Element(leyenda_html))
 
@@ -892,10 +1097,19 @@ with pest_proy:
                        file_name="proyectos_santuario_rio_cruces.csv", mime="text/csv")
 
 # ── Pestaña El santuario ──────────────────────────────────────────────────────
+def _foto(nombre: str, alto: int = 220, pie: str = "") -> str:
+    uri = img_uri(nombre)
+    if not uri:
+        return ""
+    leyenda = f'<div class="pie-foto">{html.escape(pie)}</div>' if pie else ""
+    return f'<div class="foto" style="height:{alto}px;background-image:url({uri});"></div>{leyenda}'
+
+
 with pest_sant:
-    a, b = st.columns(2, gap="large")
+    a, b = st.columns([1, 1], gap="large")
     with a:
-        st.markdown("""<div class="tarjeta"><h3>Un humedal nacido de un terremoto</h3>
+        st.markdown(f"""<div class="tarjeta">{_foto("bosque_hundido.jpg", 170, "Troncos del bosque que se hundió con el terremoto de 1960")}
+<h3>Un humedal nacido de un terremoto</h3>
 <p>El Santuario de la Naturaleza Carlos Anwandter (río Cruces y Chorocamayo) está al norte de Valdivia.
 Se originó con el terremoto de 1960, cuando el hundimiento de los terrenos ribereños inundó campos agrícolas
 y bosques y los transformó en un humedal de cerca de 4.877 ha.</p>
@@ -903,7 +1117,8 @@ y bosques y los transformó en un humedal de cerca de 4.877 ha.</p>
 como garzas, taguas, hualas y luquillos, y regula el agua de la cuenca: amortigua crecidas y retiene sedimentos.</p>
 </div>""", unsafe_allow_html=True)
     with b:
-        st.markdown("""<div class="tarjeta"><h3>Objetos de conservación (Plan de Manejo 2019)</h3>
+        st.markdown(f"""<div class="tarjeta">{_foto("aereo.jpg", 170, "Vista aérea del santuario (CONAF)")}
+<h3>Objetos de conservación (Plan de Manejo 2019)</h3>
 <ul>
 <li><b>Biológicos:</b> columna de agua, fondos someros y totorales, vegetación ripariana, cisne de cuello negro y huillín.</li>
 <li><b>Culturales:</b> red de movilidad fluvial y terrestre, memoria territorial y conjunto arqueológico y paleontológico.</li>
@@ -912,9 +1127,34 @@ como garzas, taguas, hualas y luquillos, y regula el agua de la cuenca: amortigu
 y los proyectos inmobiliarios como amenaza «alta» para la ribera y el patrimonio arqueológico.</p>
 </div>""", unsafe_allow_html=True)
 
+    st.markdown("### Especies del humedal")
+    tarjetas = []
+    for n_esp, (archivo, comun, cientifico, etiqueta, texto) in enumerate(ESPECIES):
+        uri = img_uri(archivo)
+        if not uri:
+            continue
+        clase = "et-oc" if "Objeto" in etiqueta else ("et-fs" if "ondos" in etiqueta else "et-fa")
+        destacada = " destacada" if n_esp == 0 else ""
+        tarjetas.append(f'<div class="especie{destacada}"><div class="foto" style="height:{300 if destacada else 190}px;background-image:url({uri});background-position:{'center 12%' if destacada else ('center 35%' if archivo == 'huillin.jpg' else 'center')};"></div>'
+                        f'<div class="cuerpo"><span class="etiq {clase}">{html.escape(etiqueta)}</span>'
+                        f'<div class="comun">{html.escape(comun)}</div><div class="cient">{html.escape(cientifico)}</div>'
+                        f'<p>{html.escape(texto)}</p></div></div>')
+    st.markdown(f'<div class="galeria">{"".join(tarjetas)}</div>', unsafe_allow_html=True)
+
+    uri_aviso = img_uri("aviso_influenza_aviar.jpg")
+    if uri_aviso:
+        st.markdown(f"""<div class="aviso"><img src="{uri_aviso}" alt="Afiche SAG y Sernapesca sobre influenza aviar">
+<div><span class="etiq et-oc">Aviso sanitario</span>
+<h3>Influenza aviar en áreas protegidas</h3>
+<p>La influenza aviar es muy contagiosa entre aves y podría transmitirse a personas. Si en el santuario ves un ave
+enferma o muerta, no te acerques ni la toques: avisa a los guardaparques con el lugar, la hora y la fecha,
+o al SAG (+56 2 2345 1100).</p>
+<p style="font-size:.78rem;color:#6b7a7e !important;">Afiche: SAG y Sernapesca, Gobierno de Chile.</p></div></div>""",
+                    unsafe_allow_html=True)
+
 # ── Pestaña Método y fuentes ──────────────────────────────────────────────────
 with pest_fuentes:
-    a, b = st.columns(2, gap="large")
+    a, b = st.columns([3, 2], gap="large")
     with a:
         st.markdown("""<div class="tarjeta"><h3>Cómo se construyó el visor</h3>
 <p>Partimos del área de influencia del Plan de Manejo de CONAF (2019), de 125.552 ha, y cruzamos con ella los
@@ -923,21 +1163,35 @@ impacto puede llegar al santuario y los objetos de conservación que afecta.</p>
 <p>La cercanía en línea recta no basta: lo que conecta un pozo de áridos o una planta industrial con el humedal es el río.
 Por eso el visor se lee junto a los puntos de monitoreo de agua y a los tramos de la Norma Secundaria.</p>
 </div>""", unsafe_allow_html=True)
-    with b:
+        st.markdown("")
         st.markdown("""<div class="tarjeta"><h3>Fuentes</h3>
 <ul>
 <li>SEIA, Servicio de Evaluación Ambiental (seia.sea.gob.cl).</li>
-<li>CONAF (2019). Plan de Manejo MN y SN Río Cruces y Chorocamayo, versión extendida.</li>
+<li>CONAF (2019). Plan de Manejo Monumento Nacional y Santuario de la Naturaleza Río Cruces y Chorocamayo,
+Sitio Ramsar Carlos Anwandter.</li>
 <li>CONAF (2023). Mapa de monitoreo de agua del santuario.</li>
 <li>MMA (2024). DS 21, Normas Secundarias de Calidad Ambiental de la cuenca del río Valdivia.</li>
 <li>Di Marzio y McInnes (2005). Misión Consultiva Ramsar: Chile.</li>
+<li>Capas propias: descargadas de servicios oficiales del Estado y editadas por el grupo.</li>
 <li>Límites comunales: caracena/chile-geojson.</li>
 </ul></div>""", unsafe_allow_html=True)
+    with b:
+        uri_fig = img_uri("fig40_conaf.jpg")
+        if uri_fig:
+            st.markdown(f"""<div class="tarjeta"><h3>Área de influencia oficial</h3>
+<img src="{uri_fig}" style="width:100%;border-radius:10px;border:1px solid var(--linea);">
+<p style="font-size:.82rem;margin-top:.6rem;">CONAF (2019), Plan de Manejo, Fig. 40: área de influencia del
+santuario (125.552 ha). Es la base digitalizada en el visor.</p></div>""", unsafe_allow_html=True)
 
+# ── Pie: logos, notas y créditos ──────────────────────────────────────────────
 st.divider()
-st.caption("Fuentes: SEIA (seia.sea.gob.cl); Plan de Manejo MN y SN Río Cruces y Chorocamayo, CONAF 2019; "
-           "Normas Secundarias de Calidad Ambiental de la cuenca del río Valdivia, DS 21/2024 MMA (Tabla 1). "
-           "Los puntos son la coordenada representativa del SEIA, no necesariamente la faena. "
-           "El área de influencia está digitalizada de forma aproximada: solo para exploración. "
-           "Santuario y puntos de monitoreo: mapa de CONAF (2023) georreferenciado con su cuadrícula UTM 18S. "
-           "Límites comunales: caracena/chile-geojson (simplificados; es una capa de tierra firme, por eso no incluye ríos ni humedales).")
+logos = "".join(f'<img src="{img_uri(n)}" style="height:{h}px;width:auto;">'
+                for n, h in (("logo_uach.png", 64), ("logo_geografia.png", 58)) if img_uri(n))
+st.markdown(f'<div class="pie-logos">{logos}<div class="pie-txt"><b>Universidad Austral de Chile</b> · Escuela de Geografía'
+            '<br>Curso Territorios en Transición · Valdivia, 2026</div></div>', unsafe_allow_html=True)
+st.caption("Los puntos son la coordenada representativa del SEIA, no necesariamente la faena. El área de influencia está "
+           "digitalizada de forma aproximada: solo para exploración. Santuario y puntos de monitoreo: mapa de CONAF (2023) "
+           "georreferenciado con su cuadrícula UTM 18S. Límites comunales simplificados (capa de tierra firme, sin ríos ni humedales).")
+with st.expander("Créditos de las imágenes"):
+    for que, fuente, url in CREDITOS_IMAGENES:
+        st.markdown(f"- **{que}:** {fuente}" + (f" ([ver]({url}))" if url else ""))

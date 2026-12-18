@@ -757,6 +757,7 @@ with st.sidebar:
               help="Marca todo de nuevo y borra la búsqueda.")
     buscar = st.text_input("🔍 Buscar proyecto o titular", placeholder="Ej.: Arauco, Camelias, Lanco", key="buscar")
 
+    gj_zonas, zonas = geojson_zonificacion()
     # ── Capas del mapa: botones que se prenden y apagan ──
     st.markdown("#### 🗺️ Capas del mapa")
     CAPAS_FIJAS = {
@@ -764,6 +765,9 @@ with st.sidebar:
         "red": "💧 Ríos y esteros", "nsca": "📏 Norma secundaria",
         "valdivia": "🟧 Comuna Valdivia", "mariquina": "🟩 Comuna Mariquina",
     }
+    if zonas:
+        CAPAS_FIJAS["zonas"] = "🧩 Zonas del Plan de Manejo"
+    CAPAS_FIJAS["estaciones"] = "🧪 Puntos de monitoreo"
     rutas_propias = [r for r in rutas_capas_propias() if "zonif" not in r.stem.lower()]
     op_capas = list(CAPAS_FIJAS) + [f"prop::{r.name}" for r in rutas_propias]
     defecto_capas = [c for c in op_capas if "subsub" not in c.lower()]
@@ -777,6 +781,8 @@ with st.sidebar:
     ver_santuario, ver_influencia = "santuario" in capas_on, "influencia" in capas_on
     ver_valdivia, ver_mariquina = "valdivia" in capas_on, "mariquina" in capas_on
     ver_nsca, ver_red = "nsca" in capas_on, "red" in capas_on
+    zonas_marcadas = list(zonas) if "zonas" in capas_on else []
+    estaciones_marcadas = [e["codigo"] for e in ESTACIONES] if "estaciones" in capas_on else []
     capas_propias = []  # (ruta, nombre, color)
     for i, ruta in enumerate(rutas_propias):
         if f"prop::{ruta.name}" in capas_on:
@@ -793,7 +799,6 @@ with st.sidebar:
         agrupar = st.toggle("Agrupar pines cercanos", value=True,
                             help="Hay proyectos con coordenada genérica repetida; al acercar el mapa se separan.")
 
-gj_zonas, zonas = geojson_zonificacion()
 def _color_zona(z: str, i: int) -> str:
     zl = z.lower()
     for clave, col in COLOR_ZONAS.items():
@@ -842,8 +847,7 @@ with st.sidebar:
 
     st.caption("O elige a mano. Los grupos se **combinan**: aparece un proyecto si cumple los tres. "
                "El número es cuántos hay.")
-    tab_tipo, tab_estado, tab_obj, tab_agua, tab_zona = st.tabs(
-        ["Tipo", "Estado", "Afecta", "Monitoreo", "Zonas"])
+    tab_tipo, tab_estado, tab_obj = st.tabs(["🧭 Tipo", "📋 Estado", "🌿 Qué afecta"])
 
     with tab_tipo:
         tipos_marcados = chips("tipo", "Tipo de proyecto", op_tipos,
@@ -859,25 +863,9 @@ with st.sidebar:
     with tab_obj:
         objetos_marcados = chips("obj", "Objeto de conservación", claves_objetos,
                                  etiqueta=lambda o: f"{emoji_objeto(o)} {o}", conteos=conteo_obj)
-        st.caption("Objetos del Plan de Manejo (Tabla 17). Un proyecto puede afectar varios.")
+        st.caption("Muestra los proyectos según lo que podrían dañar en el santuario (objetos de conservación "
+                   "del Plan de Manejo). No dibuja áreas: cambia qué pines se ven. Un proyecto puede afectar varios.")
 
-    with tab_agua:
-        estaciones_marcadas = chips("est", "Puntos de monitoreo", [e["codigo"] for e in ESTACIONES],
-                                    etiqueta=lambda c: next(f"{e['codigo']} {e['nombre']}"
-                                                            for e in ESTACIONES if e["codigo"] == c))
-        st.caption("Mapa de CONAF (08/11/2023), ubicados con la cuadrícula UTM 18S (error aprox. ±30 m).")
-
-    with tab_zona:
-        if zonas:
-            zonas_marcadas = chips("zona", "Zonas del Plan de Manejo", zonas)
-            st.markdown("".join(
-                f'<div style="display:flex;gap:8px;align-items:center;font-size:.85rem;margin:2px 0">'
-                f'<span style="width:14px;height:14px;border-radius:3px;background:{color_zona[z]};'
-                f'opacity:.85;flex:none"></span>{z}</div>' for z in zonas), unsafe_allow_html=True)
-        else:
-            zonas_marcadas = []
-            st.caption(f"Aún no hay zonificación. Sube **{ARCHIVOS_ZONIFICACION[0]}** a `data/` "
-                       f"(lon/lat o UTM 18S), con una propiedad `\"{CAMPO_ZONA}\"` en cada polígono.")
 
 # ── Aplicar filtros: cada leyenda es independiente y se suman (unión) ─────────
 def pasa_objetos(lista) -> bool:
@@ -900,6 +888,10 @@ st.markdown(f"""
   <div class="kpi"><div class="n">{filtrado["tipo"].nunique()}</div><div class="t">Tipos de proyecto</div></div>
   <div class="kpi"><div class="n">{len(estaciones_marcadas)}</div><div class="t">Puntos de monitoreo visibles</div></div>
 </div>""", unsafe_allow_html=True)
+
+if len(filtrado) == 0:
+    st.warning("Ningún proyecto cumple esa combinación de filtros. Prueba **↺ Volver a empezar** "
+               "o una vista rápida en la barra lateral.")
 
 pest_mapa, pest_proy, pest_sant, pest_fuentes = st.tabs(
     ["🗺️  Mapa", "📊  Proyectos", "🦢  El santuario", "📚  Método y fuentes"])

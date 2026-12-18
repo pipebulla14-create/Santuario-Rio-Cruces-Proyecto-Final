@@ -497,6 +497,75 @@ def leyenda_checks(prefijo: str, claves: list[str], etiquetas=None, iconos=None,
     return marcadas
 
 
+EMOJI_TIPO = {
+    "Inmobiliario de borde": "🏘️", "Acuicultura": "🐟", "Agroindustria": "🚜", "Combustibles": "⛽",
+    "Drenaje": "〰️", "Forestal industrial": "🌲", "Oro": "🪙", "PTAS": "🚰",
+    "Planta Valdivia (Arauco)": "🏭", "RILes": "🧪", "Residuos": "🗑️", "Solar": "☀️",
+    "Tendido eléctrico": "⚡", "Áridos": "⛏️", "Sin vía directa": "📍",
+}
+EMOJI_ESTADO = {"Aprobado": "🟢", "No Admitido a Tramitación": "⚪", "Desistido": "🟠",
+                "No calificado": "🔵", "Rechazado": "🔴"}
+
+
+def emoji_objeto(o: str) -> str:
+    ol = o.lower()
+    for clave, e in [("agua", "💧"), ("ripari", "🌿"), ("fondo", "🌾"), ("totora", "🌾"), ("cisne", "🦢"),
+                     ("arqueol", "🏺"), ("movilidad", "🛶")]:
+        if clave in ol:
+            return e
+    return "➖" if o == SIN_OBJETO else "•"
+
+
+def chips(prefijo: str, titulo: str, opciones: list, etiqueta=None, conteos=None, defecto=None, ayuda=None):
+    """Selector de botones (pills) con atajos Todo / Nada. Devuelve la lista marcada."""
+    k = f"chips_{prefijo}"
+    if k not in st.session_state:
+        st.session_state[k] = list(opciones if defecto is None else defecto)
+    else:  # descarta valores que ya no existen como opción
+        st.session_state[k] = [v for v in st.session_state[k] if v in opciones]
+    st.markdown(f'<div class="chips-tit">{titulo}</div>', unsafe_allow_html=True)
+    c1, c2 = st.columns(2)
+    c1.button("✓ Todo", key=f"{k}_on", width="stretch", type="tertiary",
+              on_click=_fijar_chips, args=(k, list(opciones)))
+    c2.button("✕ Nada", key=f"{k}_off", width="stretch", type="tertiary",
+              on_click=_fijar_chips, args=(k, []))
+
+    def fmt(v):
+        txt = etiqueta(v) if etiqueta else str(v)
+        return f"{txt} · {conteos.get(v, 0)}" if conteos is not None else txt
+
+    marcadas = st.pills(titulo, opciones, selection_mode="multi", format_func=fmt, key=k,
+                        label_visibility="collapsed", help=ayuda)
+    return list(marcadas or [])
+
+
+def _fijar_chips(k: str, valores: list):
+    st.session_state[k] = valores
+
+
+def aplicar_vista(vista: str, op_tipos: list, op_estados: list, op_objetos: list):
+    """Atajos de un clic: dejan los filtros en una combinación útil."""
+    st.session_state["chips_tipo"] = list(op_tipos)
+    st.session_state["chips_estado"] = list(op_estados)
+    st.session_state["chips_obj"] = list(op_objetos)
+    if vista == "agua":
+        st.session_state["chips_obj"] = [o for o in op_objetos if "agua" in o.lower()]
+    elif vista == "cisne":
+        st.session_state["chips_obj"] = [o for o in op_objetos if "cisne" in o.lower()]
+    elif vista == "aprobados":
+        st.session_state["chips_estado"] = [e for e in op_estados if e == "Aprobado"]
+    elif vista == "borde":
+        st.session_state["chips_obj"] = [o for o in op_objetos
+                                         if any(c in o.lower() for c in ("ripari", "fondo", "totora"))]
+    st.session_state["buscar"] = ""
+
+
+def reiniciar_todo():
+    for k in list(st.session_state.keys()):
+        if k.startswith(("chips_", "buscar")):
+            del st.session_state[k]
+
+
 def mini_pin_html(tipo: str) -> str:
     return pin_html(tipo, 0.72)
 
@@ -598,6 +667,12 @@ iframe[title="streamlit_folium.st_folium"], .stCustomComponentV1 {{
 [data-testid="stSidebar"] h3 {{ font-size:1.05rem; margin-top:.6rem; padding-bottom:.35rem; border-bottom:2px solid var(--ambar); display:inline-block; }}
 [data-testid="stSidebar"] [data-testid="stTabs"] {{ background:#fff; border:1px solid var(--linea); border-radius:14px; padding:.3rem .7rem .8rem; margin-top:.6rem; }}
 [data-testid="stSidebar"] .stCheckbox {{ margin-bottom:-0.6rem; }}
+[data-testid="stSidebar"] {{ min-width:380px; }}
+[data-testid="stSidebar"] h4 {{ font-family:'Fraunces',Georgia,serif; font-size:1.15rem; margin:.9rem 0 .2rem; color:var(--tinta); }}
+[data-testid="stSidebar"] .chips-tit {{ font-weight:700; color:var(--tinta); margin:.3rem 0 -.2rem; }}
+[data-testid="stSidebar"] [data-testid="stButtonGroup"] button {{ min-height:36px; font-size:.92rem; }}
+[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[kind="pillsActive"] {{ background:#d8ebe6; border-color:var(--teal); color:var(--tinta); font-weight:600; }}
+[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[kind="pills"] {{ opacity:.6; }}
 .marca {{ display:flex; gap:.7rem; align-items:center; margin:.2rem 0 1rem; }}
 .marca .logo {{ width:42px; height:42px; border-radius:12px; display:grid; place-items:center; font-size:1.35rem;
                background:linear-gradient(135deg,var(--teal),var(--teal2)); color:#fff; }}
@@ -678,37 +753,45 @@ with st.sidebar:
     st.markdown(f'<div class="marca">{_logo_html}<div><div class="nom">Visor Río Cruces</div>'
                 '<div class="sub">Escuela de Geografía · UACh<br>Curso Territorios en Transición</div></div></div>',
                 unsafe_allow_html=True)
-    st.subheader("Filtros")
-    st.caption("Los filtros se **combinan**: un proyecto aparece si cumple lo marcado en Tipos, en Estado "
-               "y en Objetos a la vez. Todo parte marcado.")
-    buscar = st.text_input("🔍 Buscar proyecto o titular", placeholder="Ej.: Arauco, Camelias, Lanco")
-    solo_vm = st.toggle("Solo Valdivia y Mariquina", value=True)
-    base_elegida = st.radio("Mapa base", ["Claro (Esri)", "Satélite (Esri)", "Topográfico (Esri)", "OpenStreetMap",
-                                          "OpenStreetMap (alternativo)"],
-                            help="Si OpenStreetMap se ve vacío, prueba el alternativo (mismo mapa, otro servidor).")
-    agrupar = st.toggle("Agrupar pines cercanos", value=True,
-                        help="Hay proyectos con coordenada genérica repetida; al acercar el mapa se separan.")
-    with st.expander("Capas del mapa", expanded=True):
-        ver_santuario = st.checkbox("🟦 Santuario Río Cruces", value=True, key="capa_santuario")
-        ver_influencia = st.checkbox("🟪 Área de influencia (CONAF 2019)", value=True, key="capa_influencia")
-        ver_valdivia = st.checkbox("🟧 Comuna de Valdivia", value=True, key="capa_valdivia")
-        ver_mariquina = st.checkbox("🟩 Comuna de San José de la Mariquina", value=True, key="capa_mariquina")
-        ver_nsca = st.checkbox("📏 Áreas de vigilancia Norma Secundaria (límites)", value=True, key="capa_nsca",
-                               help="DS 21/2024 MMA, Tabla 1. Son límites de tramo, no estaciones de muestreo.")
-        ver_red = st.checkbox("💧 Red hídrica (zonas del área de influencia)", value=True, key="capa_red",
-                              help="Ríos y esteros: azul oscuro = conexión directa con el santuario (zona 2); "
-                                   "celeste = cuenca aportante (zona 3).")
-        capas_propias = []  # (ruta, nombre, color)
-        rutas_propias = [r for r in rutas_capas_propias() if "zonif" not in r.stem.lower()]
-        if rutas_propias:
-            st.caption("Capas propias (carpeta capas/)")
-        for i, ruta in enumerate(rutas_propias):
-            if st.checkbox(f"🗂️ {nombre_bonito(ruta)}", value="subsub" not in ruta.stem.lower(),
-                           key=f"capa_prop_{ruta.name}"):
-                capas_propias.append((ruta, nombre_bonito(ruta), PALETA_CAPAS[i % len(PALETA_CAPAS)]))
-            if ruta.stat().st_size > 8_000_000:
-                st.caption(f"⚠️ {ruta.name} pesa {ruta.stat().st_size // 1_000_000} MB: simplifícala en QGIS "
-                           "(Vectorial › Geometría › Simplificar) para que el mapa cargue rápido.")
+    st.button("↺ Volver a empezar", width="stretch", on_click=reiniciar_todo,
+              help="Marca todo de nuevo y borra la búsqueda.")
+    buscar = st.text_input("🔍 Buscar proyecto o titular", placeholder="Ej.: Arauco, Camelias, Lanco", key="buscar")
+
+    # ── Capas del mapa: botones que se prenden y apagan ──
+    st.markdown("#### 🗺️ Capas del mapa")
+    CAPAS_FIJAS = {
+        "santuario": "🟦 Santuario", "influencia": "🟪 Área de influencia",
+        "red": "💧 Ríos y esteros", "nsca": "📏 Norma secundaria",
+        "valdivia": "🟧 Comuna Valdivia", "mariquina": "🟩 Comuna Mariquina",
+    }
+    rutas_propias = [r for r in rutas_capas_propias() if "zonif" not in r.stem.lower()]
+    op_capas = list(CAPAS_FIJAS) + [f"prop::{r.name}" for r in rutas_propias]
+    defecto_capas = [c for c in op_capas if "subsub" not in c.lower()]
+    capas_on = set(chips(
+        "capas", "Mostrar en el mapa", op_capas, defecto=defecto_capas,
+        etiqueta=lambda c: CAPAS_FIJAS.get(c) or f"🗂️ {nombre_bonito(Path(c.split('::', 1)[1]))}",
+        ayuda="Toca una capa para prenderla o apagarla.",
+    ))
+    st.caption("💧 Azul oscuro: ríos que llegan directo al santuario. Celeste: esteros de la cuenca que igual "
+               "terminan ahí. 📏 Norma secundaria: límites de tramo del DS 21 MMA, no estaciones.")
+    ver_santuario, ver_influencia = "santuario" in capas_on, "influencia" in capas_on
+    ver_valdivia, ver_mariquina = "valdivia" in capas_on, "mariquina" in capas_on
+    ver_nsca, ver_red = "nsca" in capas_on, "red" in capas_on
+    capas_propias = []  # (ruta, nombre, color)
+    for i, ruta in enumerate(rutas_propias):
+        if f"prop::{ruta.name}" in capas_on:
+            capas_propias.append((ruta, nombre_bonito(ruta), PALETA_CAPAS[i % len(PALETA_CAPAS)]))
+        if ruta.stat().st_size > 8_000_000:
+            st.caption(f"⚠️ {ruta.name} pesa {ruta.stat().st_size // 1_000_000} MB: simplifícala en QGIS "
+                       "(Vectorial › Geometría › Simplificar) para que el mapa cargue rápido.")
+
+    with st.expander("⚙️ Mapa base y más opciones"):
+        base_elegida = st.selectbox("Mapa base", ["Claro (Esri)", "Satélite (Esri)", "Topográfico (Esri)",
+                                                  "OpenStreetMap", "OpenStreetMap (alternativo)"],
+                                    help="Si OpenStreetMap se ve vacío, prueba el alternativo.")
+        solo_vm = st.toggle("Solo Valdivia y Mariquina", value=True)
+        agrupar = st.toggle("Agrupar pines cercanos", value=True,
+                            help="Hay proyectos con coordenada genérica repetida; al acercar el mapa se separan.")
 
 gj_zonas, zonas = geojson_zonificacion()
 def _color_zona(z: str, i: int) -> str:
@@ -736,75 +819,65 @@ if solo_vm:
     patron = "|".join(COMUNAS_PERMITIDAS)
     df = df[df["comuna"].str.contains(patron, case=False, na=False)]
 
-# Objetos de conservación presentes en los datos
-objetos_unicos = sorted({o for lista in df["objetos"] for o in lista})
+# Opciones estables (de todos los datos) para que los botones no cambien al filtrar
+objetos_unicos = sorted({o for lista in df_total["objetos"] for o in lista})
 claves_objetos = objetos_unicos + [SIN_OBJETO]
+op_tipos = [t for t in TIPOS if t in set(df_total["tipo"])]
+op_estados = [e for e in ESTADOS if e in set(df_total["estado"])]
+conteo_obj = {o: int(df["objetos"].apply(lambda lista, o=o: o in lista).sum()) for o in objetos_unicos}
+conteo_obj[SIN_OBJETO] = int((df["objetos"].apply(len) == 0).sum())
 
 with st.sidebar:
+    st.markdown("#### 📌 Proyectos")
+    st.caption("Vistas rápidas: un toque y el mapa muestra solo eso.")
+    VISTAS = [("agua", "💧 Agua", "Proyectos que pueden afectar la columna de agua"),
+              ("cisne", "🦢 Cisne", "Proyectos que pueden afectar al cisne de cuello negro"),
+              ("borde", "🌿 Orilla", "Proyectos que afectan la ribera, fondos someros y totorales"),
+              ("aprobados", "🟢 Aprobados", "Solo proyectos con RCA aprobada"),
+              ("todo", "🔁 Todo", "Mostrar todos los proyectos")]
+    cols_v = st.columns(2)
+    for n, (clave, texto, ayuda) in enumerate(VISTAS):
+        cols_v[n % 2].button(texto, key=f"vista_{clave}", width="stretch", help=ayuda,
+                             on_click=aplicar_vista, args=(clave, op_tipos, op_estados, claves_objetos))
+
+    st.caption("O elige a mano. Los grupos se **combinan**: aparece un proyecto si cumple los tres. "
+               "El número es cuántos hay.")
     tab_tipo, tab_estado, tab_obj, tab_agua, tab_zona = st.tabs(
-        ["🧭 Tipos", "📋 Estado", "🌿 Objetos", "💧 Agua", "🗺️ Zonas"])
+        ["Tipo", "Estado", "Afecta", "Monitoreo", "Zonas"])
 
-    # --- Leyenda 1: tipos de proyecto -----------------------------------------
     with tab_tipo:
-        orden = [t for t in TIPOS if t in set(df["tipo"])]
-        tipos_marcados = leyenda_checks(
-            "tipo", orden,
-            etiquetas={t: TIPOS[t]["etiqueta"] for t in orden},
-            iconos={t: mini_pin_html(t) for t in orden},
-            conteos=df["tipo"].value_counts().to_dict(),
-        )
+        tipos_marcados = chips("tipo", "Tipo de proyecto", op_tipos,
+                               etiqueta=lambda t: f"{EMOJI_TIPO.get(t, '•')} {TIPOS[t]['etiqueta']}",
+                               conteos=df["tipo"].value_counts().to_dict())
 
-    # --- Leyenda 2: estado de tramitación -------------------------------------
     with tab_estado:
-        estados_presentes = [e for e in ESTADOS if e in set(df["estado"])]
-        estados_marcados = leyenda_checks(
-            "estado", estados_presentes,
-            iconos={e: punto_estado_html(e) for e in estados_presentes},
-            conteos=df["estado"].value_counts().to_dict(),
-        )
+        estados_marcados = chips("estado", "Estado en el SEIA", op_estados,
+                                 etiqueta=lambda e: f"{EMOJI_ESTADO.get(e, '•')} {'No admitido' if e.startswith('No Admitido') else e}",
+                                 conteos=df["estado"].value_counts().to_dict())
+        st.caption("🟢 aprobado = tiene RCA. 🟠 desistido = el titular lo retiró.")
 
-    # --- Leyenda 3: objetos de conservación afectados -------------------------
     with tab_obj:
-        st.caption("Objetos de conservación del Plan de Manejo (Tabla 17) que afecta cada proyecto. "
-                   "Debajo de cada uno se indican los tipos de proyecto que lo afectan.")
-        notas, conteo_obj = {}, {}
-        for o in objetos_unicos:
-            sub = df[df["objetos"].apply(lambda lista, o=o: o in lista)]
-            conteo_obj[o] = len(sub)
-            tipos_o = sorted(TIPOS[t]["etiqueta"] for t in sub["tipo"].unique() if t in TIPOS)
-            notas[o] = "Afectado por: " + ", ".join(tipos_o)
-        sub_sin = df[df["objetos"].apply(len) == 0]
-        conteo_obj[SIN_OBJETO] = len(sub_sin)
-        notas[SIN_OBJETO] = "Proyectos dentro del área CONAF sin vía directa al agua."
-        objetos_marcados = leyenda_checks(
-            "obj", claves_objetos, notas=notas, conteos=conteo_obj,
-        )
+        objetos_marcados = chips("obj", "Objeto de conservación", claves_objetos,
+                                 etiqueta=lambda o: f"{emoji_objeto(o)} {o}", conteos=conteo_obj)
+        st.caption("Objetos del Plan de Manejo (Tabla 17). Un proyecto puede afectar varios.")
 
-    # --- Leyenda 4: puntos de monitoreo de agua -------------------------------
     with tab_agua:
-        st.caption("Puntos de monitoreo de agua del mapa de CONAF (08/11/2023), ubicados con la cuadrícula "
-                   "UTM 18S del propio mapa (error aprox. ±30 m).")
-        codigos = [e["codigo"] for e in ESTACIONES]
-        estaciones_marcadas = leyenda_checks(
-            "est", codigos,
-            etiquetas={e["codigo"]: f'{e["codigo"]} · {e["nombre"]}' for e in ESTACIONES},
-            iconos={e["codigo"]: punto_estacion_html(e["color"]) for e in ESTACIONES},
-        )
+        estaciones_marcadas = chips("est", "Puntos de monitoreo", [e["codigo"] for e in ESTACIONES],
+                                    etiqueta=lambda c: next(f"{e['codigo']} {e['nombre']}"
+                                                            for e in ESTACIONES if e["codigo"] == c))
+        st.caption("Mapa de CONAF (08/11/2023), ubicados con la cuadrícula UTM 18S (error aprox. ±30 m).")
 
-    # --- Leyenda 5: zonificación del Plan de Manejo ---------------------------
     with tab_zona:
         if zonas:
-            st.caption("Zonificación del Plan de Manejo del santuario (CONAF 2019).")
-            zonas_marcadas = leyenda_checks(
-                "zona", zonas,
-                iconos={z: f'<span style="display:inline-block;width:14px;height:14px;'
-                           f'background:{color_zona[z]};opacity:.85;"></span>' for z in zonas},
-            )
+            zonas_marcadas = chips("zona", "Zonas del Plan de Manejo", zonas)
+            st.markdown("".join(
+                f'<div style="display:flex;gap:8px;align-items:center;font-size:.85rem;margin:2px 0">'
+                f'<span style="width:14px;height:14px;border-radius:3px;background:{color_zona[z]};'
+                f'opacity:.85;flex:none"></span>{z}</div>' for z in zonas), unsafe_allow_html=True)
         else:
             zonas_marcadas = []
             st.caption(f"Aún no hay zonificación. Sube **{ARCHIVOS_ZONIFICACION[0]}** a `data/` "
-                       f"(lon/lat o UTM 18S), con una propiedad `\"{CAMPO_ZONA}\"` en cada polígono "
-                       "(nombre de la zona del PM CONAF 2019).")
+                       f"(lon/lat o UTM 18S), con una propiedad `\"{CAMPO_ZONA}\"` en cada polígono.")
 
 # ── Aplicar filtros: cada leyenda es independiente y se suman (unión) ─────────
 def pasa_objetos(lista) -> bool:
